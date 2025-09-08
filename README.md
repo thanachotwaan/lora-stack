@@ -1,0 +1,1 @@
+﻿LoRa stack (NestJS + Python adapter)
