@@ -15,8 +15,8 @@ DEV_EUI_DEF = os.getenv("DEV_EUI", "2c6b6f2c00001613")
 FPORT_DEF   = int(os.getenv("FPORT", "223"))
 ADDR_DEF    = os.getenv("DEVICE_ADDR_HEX", "00000001")
 
-NEST_INGEST_URL = os.getenv("NEST_INGEST_URL", "")
-NEST_API_KEY    = os.getenv("NEST_API_KEY", "")
+API_INGEST_URL = os.getenv("API_INGEST_URL", "")
+API_INGEST_KEY = os.getenv("API_INGEST_KEY", "")
 
 # ===== CRC16/MODBUS (LE) =====
 def crc16_modbus_le(data: bytes) -> bytes:
@@ -64,10 +64,10 @@ _last_tx_at = 0.0
 _last_rx: Optional[Dict[str, Any]] = None
 _last_tx: Optional[Dict[str, Any]] = None
 
-def forward_to_nest(obj: Dict[str, Any]):
-    if not NEST_INGEST_URL: return
+def forward_to_api(obj: Dict[str, Any]):
+    if not API_INGEST_URL: return
     try:
-        requests.post(NEST_INGEST_URL, json=obj, headers={"x-api-key": NEST_API_KEY}, timeout=3)
+        requests.post(API_INGEST_URL, json=obj, headers={"x-api-key": API_INGEST_KEY}, timeout=3)
     except Exception:
         pass
 
@@ -97,7 +97,7 @@ def handle_gateway(conn: socket.socket, addr):
             _last_rx = {"type": typ.hex(), "body": js}
             _last_rx_at = time.time()
             print(f"[RX type={typ.hex()}] {js}")
-            forward_to_nest({"type": typ.hex(), "body": js, "rx_at": _last_rx_at})
+            forward_to_api({"type": typ.hex(), "body": js, "rx_at": _last_rx_at})
     finally:
         print(f"[GW disconnected] {addr}")
         with gw_lock:
@@ -105,13 +105,18 @@ def handle_gateway(conn: socket.socket, addr):
         conn.close()
 
 def send_raw(dev_eui: str, fport: int, raw: bytes, note: str):
-    global _last_tx_at, _last_tx
+    global _last_tx_at, _last_tx, gw_conn
     frame = make_downlink(dev_eui, raw, confirmed=True, fport=fport)
     with gw_lock:
         if not gw_conn:
             print("ยังไม่มีการเชื่อมต่อจากเกตเวย์")
             return False
-        gw_conn.sendall(frame)
+        try:
+            gw_conn.sendall(frame)
+        except (BrokenPipeError, ConnectionResetError, OSError) as e:
+            print(f"[TX ERROR] Gateway connection lost: {e}")
+            gw_conn = None
+            return False
     _last_tx = {"note": note, "fPort": fport, "b64": base64.b64encode(raw).decode(), "devEui": dev_eui}
     _last_tx_at = time.time()
     print(f"[TX] {note} fPort={fport} devEui={dev_eui} data_b64={_last_tx['b64']}")
@@ -141,6 +146,13 @@ def status():
 
 def pick(v, default): return v if v not in (None, "") else default
 
+def wait_for_gateway(timeout=5):
+    """รอให้ Gateway reconnect สูงสุด timeout วินาที"""
+    for _ in range(timeout * 2):
+        if gw_conn: return True
+        time.sleep(0.5)
+    return False
+
 @app.post("/on", dependencies=[Depends(require_api_key)])
 def api_on(body: Dict[str, Any]):
     dev = pick(body.get("devEui"), DEV_EUI_DEF)
@@ -167,11 +179,8 @@ def api_dim(body: Dict[str, Any]):
     pct = int(body.get("percent", 100))
     if not (0 <= pct <= 100): raise HTTPException(422, "percent must be 0..100")
     if not gw_conn: raise HTTPException(503, "Gateway not connected")
-    ok = send_raw(dev, fpt, shuncom_on(addr), "ON(before dim)")
-    if ok:
-        time.sleep(0.5)
-        send_raw(dev, fpt, shuncom_dim(addr, pct), f"DIM {pct}%")
-    return {"ok": True, "percent": pct}
+    ok = send_raw(dev, fpt, shuncom_dim(addr, pct), f"DIM {pct}%")
+    return {"ok": bool(ok), "percent": pct}
 
 def start_tcp_server():
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:

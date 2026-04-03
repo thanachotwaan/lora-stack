@@ -1,0 +1,36 @@
+import { Elysia } from "elysia";
+import { swagger } from "@elysiajs/swagger";
+import { cors } from "@elysiajs/cors";
+import { deviceRoutes } from "./src/routes/devices";
+import { commandRoutes } from "./src/routes/commands";
+import { eventRoutes } from "./src/routes/events";
+import { gatewayRoutes } from "./src/routes/gateway";
+
+const app = new Elysia({ prefix: "/api" })
+  .use(cors())
+  .use(
+    swagger({
+      path: "/docs",
+      documentation: {
+        info: {
+          title: "SmartCity LoRa API (Bun)",
+          description: "REST API สำหรับควบคุมโคมไฟถนนผ่าน LoRa",
+          version: "1.0.0",
+        },
+        tags: [
+          { name: "Devices", description: "จัดการอุปกรณ์" },
+          { name: "Commands", description: "สั่งเปิด/ปิด/หรี่ไฟ" },
+          { name: "Events", description: "ดู events/telemetry" },
+          { name: "Gateway", description: "สถานะ LoRa Gateway" },
+        ],
+      },
+    })
+  )
+  .use(deviceRoutes)
+  .use(commandRoutes)
+  .use(eventRoutes)
+  .use(gatewayRoutes)
+  .listen(3001);
+
+console.log(`🚀 Bun API running at http://localhost:${app.server!.port}`);
+console.log(`📄 Swagger UI: http://localhost:${app.server!.port}/api/docs`);

@@ -1,1 +1,1 @@
-﻿LoRa stack (NestJS + Python adapter)
+﻿LoRa stack (Bun API + Python adapter)
