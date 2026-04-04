@@ -34,6 +34,7 @@ export const deviceRoutes = new Elysia({ prefix: "/devices", tags: ["Devices"] }
         addrHex: t.String(),
         fport: t.Optional(t.Number({ default: 223 })),
         deviceClass: t.Optional(t.String({ default: "C" })),
+        gatewayId: t.Optional(t.String()),
       }),
       detail: { summary: "เพิ่มอุปกรณ์ใหม่" },
     }
@@ -58,6 +59,7 @@ export const deviceRoutes = new Elysia({ prefix: "/devices", tags: ["Devices"] }
         addrHex: t.Optional(t.String()),
         fport: t.Optional(t.Number()),
         deviceClass: t.Optional(t.String()),
+        gatewayId: t.Optional(t.String()),
       }),
       detail: { summary: "แก้ไขอุปกรณ์" },
     }

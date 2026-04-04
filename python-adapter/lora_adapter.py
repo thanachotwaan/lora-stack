@@ -7,7 +7,7 @@ import uvicorn, requests
 # ===== ENV =====
 HOST = "0.0.0.0"                     # TCP for GW
 PORT = 5000
-HTTP_HOST = os.getenv("HTTP_HOST", "127.0.0.1")  # HTTP for Nest (internal only)
+HTTP_HOST = os.getenv("HTTP_HOST", "127.0.0.1")  # HTTP for API (internal only)
 HTTP_PORT = int(os.getenv("HTTP_PORT", "8000"))
 API_KEY   = os.getenv("API_KEY", "change-me")
 
@@ -56,8 +56,8 @@ def make_downlink(dev_eui: str, raw_data: bytes, confirmed=True, fport=FPORT_DEF
         "data": base64.b64encode(raw_data).decode()
     })
 
-# ===== GW TCP handling =====
-gw_conn: Optional[socket.socket] = None
+# ===== GW TCP handling (multi-gateway) =====
+gw_conns: Dict[str, socket.socket] = {}   # gateway_id -> socket
 gw_lock = threading.Lock()
 _last_rx_at = 0.0
 _last_tx_at = 0.0
@@ -71,10 +71,17 @@ def forward_to_api(obj: Dict[str, Any]):
     except Exception:
         pass
 
+def extract_gateway_id(js: dict) -> Optional[str]:
+    """ดึง gateway ID จาก RX frame"""
+    gateways = js.get("gateways", [])
+    if gateways and isinstance(gateways, list):
+        return gateways[0].get("gatewayID")
+    return js.get("gatewayID")
+
 def handle_gateway(conn: socket.socket, addr):
-    global gw_conn, _last_rx_at, _last_rx
+    global _last_rx_at, _last_rx
     print(f"[GW connected] {addr}")
-    with gw_lock: gw_conn = conn
+    gw_id = None
     try:
         while True:
             hdr = conn.recv(2)
@@ -94,36 +101,56 @@ def handle_gateway(conn: socket.socket, addr):
                 js = json.loads(body.decode())
             except Exception:
                 js = {"raw_hex": body.hex()}
-            _last_rx = {"type": typ.hex(), "body": js}
+
+            # ดึง gateway ID จาก frame แล้วลงทะเบียน connection
+            detected_id = extract_gateway_id(js)
+            if detected_id and detected_id != gw_id:
+                gw_id = detected_id
+                with gw_lock:
+                    gw_conns[gw_id] = conn
+                print(f"[GW registered] {gw_id} from {addr}")
+
+            _last_rx = {"type": typ.hex(), "body": js, "gateway_id": gw_id}
             _last_rx_at = time.time()
-            print(f"[RX type={typ.hex()}] {js}")
-            forward_to_api({"type": typ.hex(), "body": js, "rx_at": _last_rx_at})
+            print(f"[RX type={typ.hex()} gw={gw_id}] {js}")
+            forward_to_api({"type": typ.hex(), "body": js, "rx_at": _last_rx_at, "gateway_id": gw_id})
     finally:
-        print(f"[GW disconnected] {addr}")
+        print(f"[GW disconnected] {addr} gw={gw_id}")
         with gw_lock:
-            if gw_conn is conn: gw_conn = None
+            if gw_id and gw_conns.get(gw_id) is conn:
+                del gw_conns[gw_id]
         conn.close()
 
-def send_raw(dev_eui: str, fport: int, raw: bytes, note: str):
-    global _last_tx_at, _last_tx, gw_conn
+def send_raw(dev_eui: str, fport: int, raw: bytes, note: str, gateway_id: Optional[str] = None):
+    global _last_tx_at, _last_tx
     frame = make_downlink(dev_eui, raw, confirmed=True, fport=fport)
     with gw_lock:
-        if not gw_conn:
+        if gateway_id:
+            # ส่งผ่าน Gateway ที่ระบุ
+            conn = gw_conns.get(gateway_id)
+            if not conn:
+                print(f"[TX ERROR] Gateway {gateway_id} not connected")
+                return False
+        elif gw_conns:
+            # ไม่ระบุ Gateway → ส่งผ่านตัวแรกที่เจอ
+            gateway_id, conn = next(iter(gw_conns.items()))
+        else:
             print("ยังไม่มีการเชื่อมต่อจากเกตเวย์")
             return False
         try:
-            gw_conn.sendall(frame)
+            conn.sendall(frame)
         except (BrokenPipeError, ConnectionResetError, OSError) as e:
-            print(f"[TX ERROR] Gateway connection lost: {e}")
-            gw_conn = None
+            print(f"[TX ERROR] Gateway {gateway_id} connection lost: {e}")
+            if gateway_id in gw_conns:
+                del gw_conns[gateway_id]
             return False
-    _last_tx = {"note": note, "fPort": fport, "b64": base64.b64encode(raw).decode(), "devEui": dev_eui}
+    _last_tx = {"note": note, "fPort": fport, "b64": base64.b64encode(raw).decode(), "devEui": dev_eui, "gateway_id": gateway_id}
     _last_tx_at = time.time()
-    print(f"[TX] {note} fPort={fport} devEui={dev_eui} data_b64={_last_tx['b64']}")
+    print(f"[TX gw={gateway_id}] {note} fPort={fport} devEui={dev_eui}")
     return True
 
 # ===== FastAPI =====
-app = FastAPI(title="LoRa Adapter", version="1.0.0")
+app = FastAPI(title="LoRa Adapter", version="2.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"],
@@ -136,30 +163,28 @@ def require_api_key(x_api_key: str = Header(default="")):
 
 @app.get("/health")
 def health():
-    return {"ok": True, "gateway_connected": bool(gw_conn)}
+    with gw_lock:
+        connected = list(gw_conns.keys())
+    return {"ok": True, "gateways_connected": len(connected), "gateway_ids": connected}
 
 @app.get("/status", dependencies=[Depends(require_api_key)])
 def status():
-    return {"gateway_connected": bool(gw_conn),
+    with gw_lock:
+        connected = list(gw_conns.keys())
+    return {"gateways_connected": connected,
             "last_rx": _last_rx, "last_rx_at": _last_rx_at,
             "last_tx": _last_tx, "last_tx_at": _last_tx_at}
 
 def pick(v, default): return v if v not in (None, "") else default
-
-def wait_for_gateway(timeout=5):
-    """รอให้ Gateway reconnect สูงสุด timeout วินาที"""
-    for _ in range(timeout * 2):
-        if gw_conn: return True
-        time.sleep(0.5)
-    return False
 
 @app.post("/on", dependencies=[Depends(require_api_key)])
 def api_on(body: Dict[str, Any]):
     dev = pick(body.get("devEui"), DEV_EUI_DEF)
     fpt = int(pick(body.get("fPort"), FPORT_DEF))
     addr= pick(body.get("addrHex"), ADDR_DEF)
-    if not gw_conn: raise HTTPException(503, "Gateway not connected")
-    ok = send_raw(dev, fpt, shuncom_on(addr), "ON")
+    gw  = body.get("gatewayId")
+    if not gw_conns: raise HTTPException(503, "No gateway connected")
+    ok = send_raw(dev, fpt, shuncom_on(addr), "ON", gateway_id=gw)
     return {"ok": bool(ok)}
 
 @app.post("/off", dependencies=[Depends(require_api_key)])
@@ -167,8 +192,9 @@ def api_off(body: Dict[str, Any]):
     dev = pick(body.get("devEui"), DEV_EUI_DEF)
     fpt = int(pick(body.get("fPort"), FPORT_DEF))
     addr= pick(body.get("addrHex"), ADDR_DEF)
-    if not gw_conn: raise HTTPException(503, "Gateway not connected")
-    ok = send_raw(dev, fpt, shuncom_off(addr), "OFF")
+    gw  = body.get("gatewayId")
+    if not gw_conns: raise HTTPException(503, "No gateway connected")
+    ok = send_raw(dev, fpt, shuncom_off(addr), "OFF", gateway_id=gw)
     return {"ok": bool(ok)}
 
 @app.post("/dim", dependencies=[Depends(require_api_key)])
@@ -176,18 +202,19 @@ def api_dim(body: Dict[str, Any]):
     dev = pick(body.get("devEui"), DEV_EUI_DEF)
     fpt = int(pick(body.get("fPort"), FPORT_DEF))
     addr= pick(body.get("addrHex"), ADDR_DEF)
+    gw  = body.get("gatewayId")
     pct = int(body.get("percent", 100))
     if not (0 <= pct <= 100): raise HTTPException(422, "percent must be 0..100")
-    if not gw_conn: raise HTTPException(503, "Gateway not connected")
-    ok = send_raw(dev, fpt, shuncom_dim(addr, pct), f"DIM {pct}%")
+    if not gw_conns: raise HTTPException(503, "No gateway connected")
+    ok = send_raw(dev, fpt, shuncom_dim(addr, pct), f"DIM {pct}%", gateway_id=gw)
     return {"ok": bool(ok), "percent": pct}
 
 def start_tcp_server():
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         s.bind((HOST, PORT))
-        s.listen(2)
-        print(f"[TCP] listening on 0.0.0.0:{PORT}")
+        s.listen(10)
+        print(f"[TCP] listening on 0.0.0.0:{PORT} (multi-gateway)")
         while True:
             conn, addr = s.accept()
             threading.Thread(target=handle_gateway, args=(conn, addr), daemon=True).start()

@@ -21,6 +21,7 @@ async function enqueueAndSend(deviceId: string, kind: string, value?: number) {
     devEui: device.devEui,
     fPort: device.fport,
     addrHex: device.addrHex,
+    gatewayId: device.gatewayId,
   };
   if (kind === "dim") payload.percent = value ?? 100;
 
@@ -68,6 +69,22 @@ export const commandRoutes = new Elysia({
     {
       params: t.Object({ id: t.String({ format: "uuid" }) }),
       detail: { summary: "เปิดไฟ" },
+    }
+  )
+
+  .post(
+    "/:id/on100",
+    async ({ params: { id }, error }) => {
+      try {
+        return await enqueueAndSend(id, "dim", 100);
+      } catch (e: any) {
+        if (e.message === "Device not found") return error(404, { message: e.message });
+        return error(502, { message: "Adapter error", detail: e.message });
+      }
+    },
+    {
+      params: t.Object({ id: t.String({ format: "uuid" }) }),
+      detail: { summary: "dim 100% (ON)" },
     }
   )
 

@@ -7,6 +7,7 @@ export const devices = pgTable("devices", {
   addrHex: text("addr_hex").notNull(),
   fport: integer("fport").default(223).notNull(),
   deviceClass: text("device_class").default("C").notNull(),
+  gatewayId: text("gateway_id"),
   lastSeen: timestamp("last_seen", { withTimezone: true }),
 });
 
