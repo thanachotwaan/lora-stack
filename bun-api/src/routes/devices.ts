@@ -35,6 +35,9 @@ export const deviceRoutes = new Elysia({ prefix: "/devices", tags: ["Devices"] }
         fport: t.Optional(t.Number({ default: 223 })),
         deviceClass: t.Optional(t.String({ default: "C" })),
         gatewayId: t.Optional(t.String()),
+        siteId: t.Optional(t.String({ format: "uuid" })),
+        latitude: t.Optional(t.Number()),
+        longitude: t.Optional(t.Number()),
       }),
       detail: { summary: "เพิ่มอุปกรณ์ใหม่" },
     }
@@ -60,6 +63,9 @@ export const deviceRoutes = new Elysia({ prefix: "/devices", tags: ["Devices"] }
         fport: t.Optional(t.Number()),
         deviceClass: t.Optional(t.String()),
         gatewayId: t.Optional(t.String()),
+        siteId: t.Optional(t.String({ format: "uuid" })),
+        latitude: t.Optional(t.Number()),
+        longitude: t.Optional(t.Number()),
       }),
       detail: { summary: "แก้ไขอุปกรณ์" },
     }

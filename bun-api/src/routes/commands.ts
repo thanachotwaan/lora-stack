@@ -4,7 +4,7 @@ import { commands, devices } from "../db/schema";
 import { eq, desc } from "drizzle-orm";
 import { config } from "../config";
 
-async function enqueueAndSend(deviceId: string, kind: string, value?: number) {
+export async function enqueueAndSend(deviceId: string, kind: string, value?: number) {
   const [device] = await db
     .select()
     .from(devices)
