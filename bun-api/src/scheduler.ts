@@ -54,6 +54,14 @@ async function runSchedules() {
 }
 
 export function startScheduler() {
-  console.log("⏰ Scheduler started (checking every 30s)");
-  setInterval(runSchedules, 30_000);
+  console.log("⏰ Scheduler started (checking every 1s)");
+  let lastMinute = -1;
+  setInterval(() => {
+    const now = new Date();
+    const currentMinute = now.getHours() * 60 + now.getMinutes();
+    if (currentMinute !== lastMinute) {
+      lastMinute = currentMinute;
+      runSchedules();
+    }
+  }, 1000);
 }
