@@ -1,6 +1,6 @@
 import { Elysia, t } from "elysia";
 import { db } from "../db";
-import { sites, devices, gateways, commands, groups } from "../db/schema";
+import { sites, devices, gateways, commands } from "../db/schema";
 import { eq, count, gte, lte, and, desc, sql } from "drizzle-orm";
 
 export const reportRoutes = new Elysia({ prefix: "/reports", tags: ["Reports"] })
@@ -11,8 +11,6 @@ export const reportRoutes = new Elysia({ prefix: "/reports", tags: ["Reports"] }
       const allSites = await db.select().from(sites);
       const [devTotal] = await db.select({ count: count() }).from(devices);
       const [gwTotal] = await db.select({ count: count() }).from(gateways);
-      const [grpTotal] = await db.select({ count: count() }).from(groups);
-
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       const [cmdToday] = await db
@@ -24,7 +22,6 @@ export const reportRoutes = new Elysia({ prefix: "/reports", tags: ["Reports"] }
         totalSites: allSites.length,
         totalDevices: devTotal.count,
         totalGateways: gwTotal.count,
-        totalGroups: grpTotal.count,
         commandsToday: cmdToday.count,
       };
     },
@@ -42,8 +39,6 @@ export const reportRoutes = new Elysia({ prefix: "/reports", tags: ["Reports"] }
 
       const [devCount] = await db.select({ count: count() }).from(devices).where(eq(devices.siteId, id));
       const [gwCount] = await db.select({ count: count() }).from(gateways).where(eq(gateways.siteId, id));
-      const [grpCount] = await db.select({ count: count() }).from(groups).where(eq(groups.siteId, id));
-
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       const siteDevices = await db.select({ id: devices.id }).from(devices).where(eq(devices.siteId, id));
@@ -67,7 +62,6 @@ export const reportRoutes = new Elysia({ prefix: "/reports", tags: ["Reports"] }
         site: site.name,
         deviceCount: devCount.count,
         gatewayCount: gwCount.count,
-        groupCount: grpCount.count,
         commandsToday,
       };
     },

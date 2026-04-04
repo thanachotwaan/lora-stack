@@ -1,6 +1,6 @@
 import { Elysia, t } from "elysia";
 import { db } from "../db";
-import { sites, devices, gateways, groups, schedules } from "../db/schema";
+import { sites, devices, gateways, schedules } from "../db/schema";
 import { eq, sql, count } from "drizzle-orm";
 
 export const siteRoutes = new Elysia({ prefix: "/sites", tags: ["Sites"] })
@@ -10,12 +10,10 @@ export const siteRoutes = new Elysia({ prefix: "/sites", tags: ["Sites"] })
     for (const s of allSites) {
       const [devCount] = await db.select({ count: count() }).from(devices).where(eq(devices.siteId, s.id));
       const [gwCount] = await db.select({ count: count() }).from(gateways).where(eq(gateways.siteId, s.id));
-      const [grpCount] = await db.select({ count: count() }).from(groups).where(eq(groups.siteId, s.id));
       result.push({
         ...s,
         deviceCount: devCount.count,
         gatewayCount: gwCount.count,
-        groupCount: grpCount.count,
       });
     }
     return result;
@@ -30,9 +28,8 @@ export const siteRoutes = new Elysia({ prefix: "/sites", tags: ["Sites"] })
       if (!site) return error(404, { message: "Site not found" });
       const siteDevices = await db.select().from(devices).where(eq(devices.siteId, id));
       const siteGateways = await db.select().from(gateways).where(eq(gateways.siteId, id));
-      const siteGroups = await db.select().from(groups).where(eq(groups.siteId, id));
       const siteSchedules = await db.select().from(schedules).where(eq(schedules.siteId, id));
-      return { ...site, devices: siteDevices, gateways: siteGateways, groups: siteGroups, schedules: siteSchedules };
+      return { ...site, devices: siteDevices, gateways: siteGateways, schedules: siteSchedules };
     },
     {
       params: t.Object({ id: t.String({ format: "uuid" }) }),
@@ -134,17 +131,6 @@ export const siteRoutes = new Elysia({ prefix: "/sites", tags: ["Sites"] })
     {
       params: t.Object({ id: t.String({ format: "uuid" }) }),
       detail: { summary: "ดูอุปกรณ์พร้อมพิกัด GPS (สำหรับแผนที่)" },
-    }
-  )
-
-  // === Groups under site ===
-  .get(
-    "/:id/groups",
-    ({ params: { id } }) =>
-      db.select().from(groups).where(eq(groups.siteId, id)),
-    {
-      params: t.Object({ id: t.String({ format: "uuid" }) }),
-      detail: { summary: "ดูกลุ่มของ Site" },
     }
   )
 

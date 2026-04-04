@@ -154,4 +154,37 @@ export const commandRoutes = new Elysia({
       params: t.Object({ id: t.String({ format: "uuid" }) }),
       detail: { summary: "ดูประวัติคำสั่งของอุปกรณ์" },
     }
+  )
+
+  .post(
+    "/batch",
+    async ({ body, error }) => {
+      if (body.deviceIds.length === 0)
+        return error(400, { message: "deviceIds must not be empty" });
+
+      const kind = body.action === "on100" ? "dim" : body.action;
+      const value = body.action === "on100" ? 100 : body.value;
+
+      const results = await Promise.allSettled(
+        body.deviceIds.map((id) => enqueueAndSend(id, kind, value))
+      );
+
+      const sent = results.filter((r) => r.status === "fulfilled").length;
+      const failed = results.filter((r) => r.status === "rejected").length;
+
+      return { total: body.deviceIds.length, sent, failed };
+    },
+    {
+      body: t.Object({
+        deviceIds: t.Array(t.String({ format: "uuid" })),
+        action: t.Union([
+          t.Literal("on"),
+          t.Literal("on100"),
+          t.Literal("off"),
+          t.Literal("dim"),
+        ]),
+        value: t.Optional(t.Number({ minimum: 0, maximum: 100 })),
+      }),
+      detail: { summary: "สั่งหลายหลอดพร้อมกัน (เลือก devices + action)" },
+    }
   );

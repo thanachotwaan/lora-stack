@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, integer, timestamp, jsonb, boolean, primaryKey, doublePrecision } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, integer, timestamp, jsonb, boolean, doublePrecision } from "drizzle-orm/pg-core";
 
 // ===== Sites =====
 export const sites = pgTable("sites", {
@@ -49,28 +49,6 @@ export const commands = pgTable("commands", {
   error: text("error"),
 });
 
-// ===== Groups =====
-export const groups = pgTable("groups", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  siteId: uuid("site_id").references(() => sites.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  description: text("description"),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-});
-
-export const groupDevices = pgTable(
-  "group_devices",
-  {
-    groupId: uuid("group_id")
-      .notNull()
-      .references(() => groups.id, { onDelete: "cascade" }),
-    deviceId: uuid("device_id")
-      .notNull()
-      .references(() => devices.id, { onDelete: "cascade" }),
-  },
-  (table) => [primaryKey({ columns: [table.groupId, table.deviceId] })]
-);
-
 // ===== Schedules =====
 export const schedules = pgTable("schedules", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -81,8 +59,7 @@ export const schedules = pgTable("schedules", {
   time: text("time").notNull(),
   days: text("days").notNull(),
   enabled: boolean("enabled").default(true).notNull(),
-  deviceId: uuid("device_id").references(() => devices.id, { onDelete: "cascade" }),
-  groupId: uuid("group_id").references(() => groups.id, { onDelete: "cascade" }),
+  deviceIds: text("device_ids").notNull(), // comma-separated UUIDs
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 

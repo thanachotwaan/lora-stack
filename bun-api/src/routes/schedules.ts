@@ -7,15 +7,25 @@ export const scheduleRoutes = new Elysia({
   prefix: "/schedules",
   tags: ["Schedules"],
 })
-  .get("/", () => db.select().from(schedules), {
+  .get("/", async () => {
+    const all = await db.select().from(schedules);
+    return all.map((s) => ({
+      ...s,
+      deviceIds: s.deviceIds ? s.deviceIds.split(",") : [],
+    }));
+  }, {
     detail: { summary: "ดู schedules ทั้งหมด" },
   })
 
   .post(
     "/",
     async ({ body }) => {
-      const [schedule] = await db.insert(schedules).values(body).returning();
-      return schedule;
+      const { deviceIds, ...rest } = body;
+      const [schedule] = await db
+        .insert(schedules)
+        .values({ ...rest, deviceIds: deviceIds.join(",") })
+        .returning();
+      return { ...schedule, deviceIds };
     },
     {
       body: t.Object({
@@ -30,8 +40,7 @@ export const scheduleRoutes = new Elysia({
         time: t.String({ pattern: "^\\d{2}:\\d{2}$" }),
         days: t.String(),
         enabled: t.Optional(t.Boolean({ default: true })),
-        deviceId: t.Optional(t.String({ format: "uuid" })),
-        groupId: t.Optional(t.String({ format: "uuid" })),
+        deviceIds: t.Array(t.String({ format: "uuid" })),
         siteId: t.Optional(t.String({ format: "uuid" })),
       }),
       detail: { summary: "สร้าง schedule (ตั้งเวลา)" },
@@ -41,13 +50,20 @@ export const scheduleRoutes = new Elysia({
   .patch(
     "/:id",
     async ({ params: { id }, body, error }) => {
+      const updateData: Record<string, any> = { ...body };
+      if (body.deviceIds) {
+        updateData.deviceIds = body.deviceIds.join(",");
+      }
       const [schedule] = await db
         .update(schedules)
-        .set(body)
+        .set(updateData)
         .where(eq(schedules.id, id))
         .returning();
       if (!schedule) return error(404, { message: "Schedule not found" });
-      return schedule;
+      return {
+        ...schedule,
+        deviceIds: schedule.deviceIds ? schedule.deviceIds.split(",") : [],
+      };
     },
     {
       params: t.Object({ id: t.String({ format: "uuid" }) }),
@@ -65,8 +81,7 @@ export const scheduleRoutes = new Elysia({
         time: t.Optional(t.String({ pattern: "^\\d{2}:\\d{2}$" })),
         days: t.Optional(t.String()),
         enabled: t.Optional(t.Boolean()),
-        deviceId: t.Optional(t.String({ format: "uuid" })),
-        groupId: t.Optional(t.String({ format: "uuid" })),
+        deviceIds: t.Optional(t.Array(t.String({ format: "uuid" }))),
       }),
       detail: { summary: "แก้ไข schedule / toggle เปิดปิด" },
     }

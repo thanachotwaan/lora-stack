@@ -5,7 +5,6 @@ import { deviceRoutes } from "./src/routes/devices";
 import { commandRoutes } from "./src/routes/commands";
 import { eventRoutes } from "./src/routes/events";
 import { gatewayRoutes } from "./src/routes/gateway";
-import { groupRoutes } from "./src/routes/groups";
 import { scheduleRoutes } from "./src/routes/schedules";
 import { siteRoutes } from "./src/routes/sites";
 import { reportRoutes } from "./src/routes/reports";
@@ -27,7 +26,6 @@ const app = new Elysia({ prefix: "/api" })
           { name: "Commands", description: "สั่งเปิด/ปิด/หรี่ไฟ" },
           { name: "Events", description: "ดู events/telemetry" },
           { name: "Gateway", description: "สถานะ LoRa Gateway" },
-          { name: "Groups", description: "จัดการกลุ่มอุปกรณ์" },
           { name: "Schedules", description: "ตั้งเวลาเปิด/ปิด/หรี่ไฟ" },
           { name: "Sites", description: "จัดการสถานที่ติดตั้ง" },
           { name: "Reports", description: "รายงานและสถิติ" },
@@ -39,7 +37,6 @@ const app = new Elysia({ prefix: "/api" })
   .use(commandRoutes)
   .use(eventRoutes)
   .use(gatewayRoutes)
-  .use(groupRoutes)
   .use(scheduleRoutes)
   .use(siteRoutes)
   .use(reportRoutes)

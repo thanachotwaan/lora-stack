@@ -1,6 +1,5 @@
 import { db } from "./db";
-import { schedules, groupDevices } from "./db/schema";
-import { eq } from "drizzle-orm";
+import { schedules } from "./db/schema";
 import { enqueueAndSend } from "./routes/commands";
 
 const DAY_MAP: Record<string, number> = {
@@ -14,15 +13,14 @@ function matchesNow(time: string, days: string): boolean {
   const nowTime = `${hh}:${mm}`;
 
   if (nowTime !== time) return false;
-
   if (days === "everyday") return true;
 
-  const todayNum = now.getDay(); // 0=Sun
+  const todayNum = now.getDay();
   const dayList = days.split(",").map((d) => d.trim().toLowerCase());
   return dayList.some((d) => DAY_MAP[d] === todayNum);
 }
 
-const executedSet = new Set<string>(); // ป้องกันสั่งซ้ำในนาทีเดียวกัน
+const executedSet = new Set<string>();
 
 async function runSchedules() {
   const now = new Date();
@@ -40,27 +38,18 @@ async function runSchedules() {
 
     const kind = s.action === "on100" ? "dim" : s.action;
     const value = s.action === "on100" ? 100 : s.value ?? undefined;
+    const deviceIds = s.deviceIds ? s.deviceIds.split(",") : [];
 
     try {
-      if (s.deviceId) {
-        await enqueueAndSend(s.deviceId, kind, value);
-        console.log(`[SCHEDULE] ${s.name}: ${s.action} → device ${s.deviceId}`);
-      } else if (s.groupId) {
-        const members = await db
-          .select({ deviceId: groupDevices.deviceId })
-          .from(groupDevices)
-          .where(eq(groupDevices.groupId, s.groupId));
-        await Promise.allSettled(
-          members.map((m) => enqueueAndSend(m.deviceId, kind, value))
-        );
-        console.log(`[SCHEDULE] ${s.name}: ${s.action} → group ${s.groupId} (${members.length} devices)`);
-      }
+      await Promise.allSettled(
+        deviceIds.map((id) => enqueueAndSend(id.trim(), kind, value))
+      );
+      console.log(`[SCHEDULE] ${s.name}: ${s.action} → ${deviceIds.length} devices`);
     } catch (e: any) {
       console.error(`[SCHEDULE ERROR] ${s.name}: ${e.message}`);
     }
   }
 
-  // ล้าง executedSet ทุก 2 นาที
   if (executedSet.size > 1000) executedSet.clear();
 }
 
