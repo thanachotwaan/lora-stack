@@ -89,23 +89,23 @@ export const siteRoutes = new Elysia({ prefix: "/sites", tags: ["Sites"] })
 
   // === Gateways under site ===
   .get(
-    "/:siteId/gateways",
-    ({ params: { siteId } }) =>
-      db.select().from(gateways).where(eq(gateways.siteId, siteId)),
+    "/:id/gateways",
+    ({ params: { id } }) =>
+      db.select().from(gateways).where(eq(gateways.siteId, id)),
     {
-      params: t.Object({ siteId: t.String({ format: "uuid" }) }),
+      params: t.Object({ id: t.String({ format: "uuid" }) }),
       detail: { summary: "ดู Gateways ของ Site" },
     }
   )
 
   .post(
-    "/:siteId/gateways",
-    async ({ params: { siteId }, body }) => {
-      const [gw] = await db.insert(gateways).values({ ...body, siteId }).returning();
+    "/:id/gateways",
+    async ({ params: { id }, body }) => {
+      const [gw] = await db.insert(gateways).values({ ...body, siteId: id }).returning();
       return gw;
     },
     {
-      params: t.Object({ siteId: t.String({ format: "uuid" }) }),
+      params: t.Object({ id: t.String({ format: "uuid" }) }),
       body: t.Object({
         gatewayMac: t.String(),
         name: t.String(),
@@ -116,45 +116,45 @@ export const siteRoutes = new Elysia({ prefix: "/sites", tags: ["Sites"] })
 
   // === Devices under site ===
   .get(
-    "/:siteId/devices",
-    ({ params: { siteId } }) =>
-      db.select().from(devices).where(eq(devices.siteId, siteId)),
+    "/:id/devices",
+    ({ params: { id } }) =>
+      db.select().from(devices).where(eq(devices.siteId, id)),
     {
-      params: t.Object({ siteId: t.String({ format: "uuid" }) }),
+      params: t.Object({ id: t.String({ format: "uuid" }) }),
       detail: { summary: "ดูอุปกรณ์ของ Site" },
     }
   )
 
   .get(
-    "/:siteId/devices/map",
-    async ({ params: { siteId } }) => {
-      const devs = await db.select().from(devices).where(eq(devices.siteId, siteId));
+    "/:id/devices/map",
+    async ({ params: { id } }) => {
+      const devs = await db.select().from(devices).where(eq(devices.siteId, id));
       return devs.filter((d) => d.latitude && d.longitude);
     },
     {
-      params: t.Object({ siteId: t.String({ format: "uuid" }) }),
+      params: t.Object({ id: t.String({ format: "uuid" }) }),
       detail: { summary: "ดูอุปกรณ์พร้อมพิกัด GPS (สำหรับแผนที่)" },
     }
   )
 
   // === Groups under site ===
   .get(
-    "/:siteId/groups",
-    ({ params: { siteId } }) =>
-      db.select().from(groups).where(eq(groups.siteId, siteId)),
+    "/:id/groups",
+    ({ params: { id } }) =>
+      db.select().from(groups).where(eq(groups.siteId, id)),
     {
-      params: t.Object({ siteId: t.String({ format: "uuid" }) }),
+      params: t.Object({ id: t.String({ format: "uuid" }) }),
       detail: { summary: "ดูกลุ่มของ Site" },
     }
   )
 
   // === Schedules under site ===
   .get(
-    "/:siteId/schedules",
-    ({ params: { siteId } }) =>
-      db.select().from(schedules).where(eq(schedules.siteId, siteId)),
+    "/:id/schedules",
+    ({ params: { id } }) =>
+      db.select().from(schedules).where(eq(schedules.siteId, id)),
     {
-      params: t.Object({ siteId: t.String({ format: "uuid" }) }),
+      params: t.Object({ id: t.String({ format: "uuid" }) }),
       detail: { summary: "ดู Schedules ของ Site" },
     }
   );

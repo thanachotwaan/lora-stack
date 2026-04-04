@@ -35,18 +35,18 @@ export const reportRoutes = new Elysia({ prefix: "/reports", tags: ["Reports"] }
 
   // สรุปของ site
   .get(
-    "/sites/:siteId/summary",
-    async ({ params: { siteId }, error }) => {
-      const [site] = await db.select().from(sites).where(eq(sites.id, siteId));
+    "/sites/:id/summary",
+    async ({ params: { id }, error }) => {
+      const [site] = await db.select().from(sites).where(eq(sites.id, id));
       if (!site) return error(404, { message: "Site not found" });
 
-      const [devCount] = await db.select({ count: count() }).from(devices).where(eq(devices.siteId, siteId));
-      const [gwCount] = await db.select({ count: count() }).from(gateways).where(eq(gateways.siteId, siteId));
-      const [grpCount] = await db.select({ count: count() }).from(groups).where(eq(groups.siteId, siteId));
+      const [devCount] = await db.select({ count: count() }).from(devices).where(eq(devices.siteId, id));
+      const [gwCount] = await db.select({ count: count() }).from(gateways).where(eq(gateways.siteId, id));
+      const [grpCount] = await db.select({ count: count() }).from(groups).where(eq(groups.siteId, id));
 
       const today = new Date();
       today.setHours(0, 0, 0, 0);
-      const siteDevices = await db.select({ id: devices.id }).from(devices).where(eq(devices.siteId, siteId));
+      const siteDevices = await db.select({ id: devices.id }).from(devices).where(eq(devices.siteId, id));
       const deviceIds = siteDevices.map((d) => d.id);
 
       let commandsToday = 0;
@@ -72,16 +72,16 @@ export const reportRoutes = new Elysia({ prefix: "/reports", tags: ["Reports"] }
       };
     },
     {
-      params: t.Object({ siteId: t.String({ format: "uuid" }) }),
+      params: t.Object({ id: t.String({ format: "uuid" }) }),
       detail: { summary: "สรุปของ Site" },
     }
   )
 
   // ประวัติคำสั่งของ site
   .get(
-    "/sites/:siteId/commands",
-    async ({ params: { siteId }, query }) => {
-      const siteDevices = await db.select({ id: devices.id }).from(devices).where(eq(devices.siteId, siteId));
+    "/sites/:id/commands",
+    async ({ params: { id } }) => {
+      const siteDevices = await db.select({ id: devices.id }).from(devices).where(eq(devices.siteId, id));
       const deviceIds = siteDevices.map((d) => d.id);
       if (deviceIds.length === 0) return [];
 
@@ -95,7 +95,7 @@ export const reportRoutes = new Elysia({ prefix: "/reports", tags: ["Reports"] }
       return await q;
     },
     {
-      params: t.Object({ siteId: t.String({ format: "uuid" }) }),
+      params: t.Object({ id: t.String({ format: "uuid" }) }),
       detail: { summary: "ประวัติคำสั่งของ Site" },
     }
   );
